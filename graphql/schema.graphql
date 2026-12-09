@@ -37,6 +37,8 @@ type Query @guard {
             maxCount: 200
             builder: "App\\GraphQL\\Queries\\BookingsInRange"
         )
+        # Crew may only read their own person resource. ResourcePolicy::viewBookings.
+        @canFind(ability: "viewBookings", find: "resourceId", model: "App\\Models\\Resource")
 }
 
 "The only field that works without a token."
@@ -65,11 +67,16 @@ extend type Mutation @guard {
         startsAt: DateTime!
         endsAt: DateTime! @rules(apply: ["after:startsAt"])
         status: BookingStatus = TENTATIVE
-    ): Booking! @field(resolver: "App\\GraphQL\\Mutations\\CreateBooking")
+    ): Booking!
+        @field(resolver: "App\\GraphQL\\Mutations\\CreateBooking")
+        # Planners only. No booking exists yet, so the check runs on the class. BookingPolicy::create.
+        @canModel(ability: "create", model: "App\\Models\\Booking")
 
     "Cancel a booking. Its slot becomes free. Cancelling twice is harmless."
     cancelBooking(id: ID! @rules(apply: ["exists:bookings,id"])): Booking!
         @field(resolver: "App\\GraphQL\\Mutations\\CancelBooking")
+        # Planners only. Lighthouse loads the booking by `id` for the policy. BookingPolicy::cancel.
+        @canFind(ability: "cancel", find: "id", model: "App\\Models\\Booking")
 }
 
 type AuthPayload {
@@ -104,7 +111,10 @@ type Project {
     startsOn: Date! @rename(attribute: "starts_on")
     endsOn: Date! @rename(attribute: "ends_on")
     creator: User! @belongsTo
-    bookings: [Booking!]! @hasMany(type: CONNECTION, defaultCount: 50, maxCount: 200)
+    "Every booking of the project, across resources. Planners only: otherwise crew could read other people's bookings here."
+    bookings: [Booking!]!
+        @hasMany(type: CONNECTION, defaultCount: 50, maxCount: 200)
+        @canModel(ability: "viewAny", model: "App\\Models\\Booking")
 }
 
 type Booking {

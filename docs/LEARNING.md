@@ -107,3 +107,29 @@ Not with normal transactional tests: one connection can't race with itself. Use 
 
 **Interview question.** *"In your GraphQL API, what runs first: input validation or authentication? Does it matter?"*
 In Lighthouse, validation runs first by default, because `@rules` is an argument transformer and `@guard` wraps the resolver. It matters when validation touches the database (`exists:`): an anonymous caller learns which IDs exist. I added a transformer that authenticates before validation, with a test for every guarded field.
+
+---
+
+## Phase 4: Policies and the @can… directives
+
+**What we did.** Two policies, found automatically by Laravel from the model names:
+- `BookingPolicy`: `create`, `cancel` and `viewAny` return `$user->isPlanner()`.
+- `ResourcePolicy::viewBookings`: planner, or `$resource->user_id === $user->id` (crew on their own person resource).
+
+The schema calls them with Lighthouse 6's split directives (`@can` is deprecated, to be removed in v7):
+- `createBooking @canModel(ability: "create", model: Booking)`: there's no booking yet, so the policy gets the class.
+- `cancelBooking @canFind(ability: "cancel", find: "id")`: Lighthouse loads the booking by the `id` argument and passes it to the policy.
+- `bookings(resourceId) @canFind(ability: "viewBookings", find: "resourceId", model: Resource)`: the policy gets the *resource*, not the bookings.
+- `Project.bookings @canModel(ability: "viewAny", model: Booking)`: planners only.
+
+**The back door.** The rule "crew can only read their own bookings" isn't just about the `bookings` query. `projects { bookings { … } }` lists every booking of a project, so it had to be closed too. Authorization has to cover every path through the graph to a type, not just the obvious query.
+
+**Proving the tests bite.** All 16 role tests passed on the first run, so I made every policy `return true` and re-ran: exactly the 5 "forbidden" tests failed, and the 11 "allowed" ones still passed. Then I restored the policies.
+
+**Known gaps (judgment calls, not fixed):**
+- Crew can still see `isAvailable` for any resource. It reveals busy/free, not who or which project. I've treated that as acceptable.
+- Crew can read other users' `email` through `resource.user` and `project.creator`. Not in the stated rules; worth deciding in Phase 5.
+- For a logged-in crew member, `@rules` validation still runs before `@can…`, so a forbidden call with a bad ID returns a validation error rather than "unauthorized".
+
+**Interview question.** *"How do you do authorization in a GraphQL API, and what's different from REST?"*
+Policies hold the rules; directives (`@canModel`, `@canFind`) attach them to fields. The difference: in REST you secure endpoints, but in GraphQL a type can be reached through many paths. Here, `Booking` was reachable through `bookings(resourceId)` *and* `Project.bookings`, so both needed a check. Every path to sensitive data has to be authorized, and tested from the forbidden side.
