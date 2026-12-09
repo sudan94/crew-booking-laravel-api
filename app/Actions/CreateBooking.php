@@ -7,11 +7,20 @@ namespace App\Actions;
 use App\Enums\BookingStatus;
 use App\Exceptions\BookingConflict;
 use App\Models\Booking;
+use App\Models\Resource;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 final class CreateBooking
 {
+    /**
+     * @param  bool  $lockResource  Always true in the app. Only the race demonstration
+     *                              (booking:race-worker --without-lock) turns it off,
+     *                              to measure how many double bookings get through.
+     */
+    public function __construct(private readonly bool $lockResource = true) {}
+
     /**
      * Book a resource for [startsAt, endsAt), refusing double bookings.
      *
@@ -25,7 +34,37 @@ final class CreateBooking
         CarbonInterface $endsAt,
         BookingStatus $status,
     ): Booking {
-        // TODO(Sudan): transaction → lock the resource row → overlap check → insert.
-        throw new \LogicException('Not implemented yet.');
+        return DB::transaction(function () use ($creator, $projectId, $resourceId, $startsAt, $endsAt, $status): Booking {
+            // 1. Lock the resource row: SELECT ... FOR UPDATE. A second request for the
+            //    same resource waits here until this transaction commits or rolls back.
+            //    We lock the resource, not the bookings: when the slot is free there are
+            //    no booking rows to lock, and a free slot is exactly when two requests race.
+            if ($this->lockResource) {
+                Resource::query()->whereKey($resourceId)->lockForUpdate()->firstOrFail();
+            }
+
+            // 2. Check for overlaps. Safe now: nobody else can insert for this resource
+            //    until we're done.
+            $conflictingIds = Booking::query()
+                ->where('resource_id', $resourceId)
+                ->overlapping($startsAt, $endsAt)
+                ->orderBy('id')
+                ->pluck('id')
+                ->all();
+
+            if ($conflictingIds !== []) {
+                throw new BookingConflict($conflictingIds);
+            }
+
+            // 3. Insert. The lock is released when the transaction commits.
+            return Booking::create([
+                'project_id' => $projectId,
+                'resource_id' => $resourceId,
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+                'status' => $status,
+                'created_by' => $creator->id,
+            ]);
+        });
     }
 }

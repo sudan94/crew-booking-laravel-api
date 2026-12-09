@@ -42,3 +42,49 @@ For seeking, only the first two: equality on resource_id, then one range on star
 
 **Interview question.** *"Lighthouse batches relationships automatically. Where can N+1 still happen in a GraphQL API, and how do you fix it?"*
 In computed fields with custom resolvers. Collect the parent IDs into a batch loader, return a Deferred from each resolver, and resolve them all with one `whereIn` query the first time any Deferred runs. Here: 51 → 2 queries for 50 resources.
+
+---
+
+## Phase 3: The booking transaction and the resource lock
+
+**What we did.** `App\Actions\CreateBooking::handle()` runs inside `DB::transaction()`:
+1. `Resource::query()->whereKey($id)->lockForUpdate()->firstOrFail()` → `select … from resources where id = ? for update`
+2. the overlap check: `Booking::where('resource_id', …)->overlapping(…)->pluck('id')`
+3. if there are clashes, `throw new BookingConflict($ids)`, which rolls the transaction back; otherwise `Booking::create(…)`. The commit releases the lock.
+
+**Why lock the resource row, not the bookings.** The race happens when the slot is *free*: two requests both check, both see no clash, both insert. In that case the overlap query returns zero rows, so `SELECT … FOR UPDATE` on bookings locks nothing. The resource row always exists, so locking it makes every booking for that resource wait in line. The second request waits at step 1, and by the time it runs its check the first booking is committed and visible.
+
+**Trade-off.** Bookings for the *same* resource run one at a time; different resources still run in parallel. Fine for crew booking: contention on one camera is low.
+
+**Why the normal feature tests can't prove the lock.** `RefreshDatabase` runs each test inside one transaction on one connection, so there is never a second request to race with. The 13 tests in `CreateBookingTest` pass with or without `lockForUpdate()`.
+
+**The error.** `App\Exceptions\BookingConflict` implements `ClientAware` (so the message reaches the client instead of "Internal server error") and `ProvidesExtensions` (which adds `extensions.code = "BOOKING_CONFLICT"` and `conflictingBookingIds`).
+
+**Mistake.** I didn't write this one; I was lost after a long break from PHP and Laravel, and GraphQL is new to me, so I asked Claude to write it. Next step for me: retype `CreateBooking::handle()` from memory and explain each line out loud.
+
+**Interview question.** *"Two users book the same room for the same time at the same moment. How do you stop a double booking, and why doesn't locking the conflicting rows work?"*
+Check-then-insert has a gap between the check and the insert. Locking conflicting rows fails because when the slot is free there are none to lock. Lock a parent row that always exists (the resource) with `SELECT … FOR UPDATE` inside the transaction, then check, then insert.
+
+---
+
+## Phase 3: The concurrency test
+
+**What we did.** `tests/Concurrency/DoubleBookingRaceTest.php` starts 20 separate PHP processes (`php artisan booking:race-worker`), each with its own MySQL connection. They boot, then sleep until one shared start time and all call `CreateBooking` for the same resource and slot. Each prints `OK <id>`, `CONFLICT` or `ERROR`, plus `LATE` if it missed the start time (that fails the test, because it wouldn't be a real race).
+
+**Why processes and not HTTP requests.** `php artisan serve` handles one request at a time on Windows (`PHP_CLI_SERVER_WORKERS` doesn't work there), so 20 "parallel" HTTP requests would just queue up and the race would never happen.
+
+**Why `DatabaseTruncation`.** The workers use their own connections, so they can only see committed data. `RefreshDatabase` never commits. The race test lives in its own folder (`tests/Concurrency`) with `DatabaseTruncation`.
+
+**Results (measured 2026-12-09, local Windows, MySQL 8.4 in Docker, 20 workers):**
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| **With** the lock: bookings stored | 1 (19 conflicts) | 1 (19 conflicts) | 1 (19 conflicts) |
+| **Without** the lock: bookings stored | 20 (0 conflicts) | 20 (0 conflicts) | 20 (0 conflicts) |
+
+Without the lock every single worker got through: 20 confirmed bookings for one resource in one slot. Under REPEATABLE READ a plain `SELECT` is a snapshot read that takes no locks, so all 20 checks ran before any insert was visible.
+
+Run the demonstration again with: `RACE_DEMO=1 php artisan test --testsuite=Concurrency`. It's skipped by default because its count varies.
+
+**Interview question.** *"How do you test a race condition?"*
+Not with normal transactional tests: one connection can't race with itself. Use real concurrency (separate processes or connections), synchronise their start, commit the test data so they can see it, assert the invariant (exactly one booking), and show that the test fails without the fix.

@@ -50,6 +50,10 @@ type Mutation {
         endsAt: DateTime! @rules(apply: ["after:startsAt"])
         status: BookingStatus = TENTATIVE
     ): Booking! @field(resolver: "App\\GraphQL\\Mutations\\CreateBooking")
+
+    "Cancel a booking. Its slot becomes free. Cancelling twice is harmless."
+    cancelBooking(id: ID! @rules(apply: ["exists:bookings,id"])): Booking!
+        @field(resolver: "App\\GraphQL\\Mutations\\CancelBooking")
 }
 
 type User {
