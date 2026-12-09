@@ -12,6 +12,8 @@ final class Logout
 {
     /**
      * Revoke only the token used for this request; other devices stay logged in.
+     *
+     * @param  array<string, mixed>  $args
      */
     public function __invoke(mixed $root, array $args, GraphQLContext $context): bool
     {

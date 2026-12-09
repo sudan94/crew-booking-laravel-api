@@ -163,3 +163,18 @@ Policies hold the rules; directives (`@canModel`, `@canFind`) attach them to fie
 
 **Interview question.** *"How do you protect a GraphQL API from expensive queries?"*
 Two validation rules that run before execution: a depth limit (stops deep recursion through cycles like user › resource › user) and a complexity limit (stops fan-out, where list sizes multiply). Choose the numbers by measuring your real heaviest queries and introspection, and check that every paginated relation is actually priced. In Lighthouse, `@hasMany` wasn't until we added `@complexity`.
+
+---
+
+## Phase 5: PHPStan from level 5 to level 10
+
+**What we did.** Counted errors per level first (6: 1, 7: 5, 8: 9, 9: 11, 10: 12), then went straight to level 10, the strictest in PHPStan 2.4. All 12 were fixed in code; nothing went into an ignore list or baseline.
+
+**What level 10 caught, by kind:**
+- **`mixed` from the query builder.** `pluck('id')` returns untyped values, so `list<int>` parameters couldn't be trusted. Fix: read the typed model property (`->get(['id'])->map(fn (Booking $b): int => $b->id)`), wrapped in `array_values()` so PHPStan knows it's a *list* (keys 0, 1, 2…). A Laravel `Collection` only promises `array<int, int>`.
+- **Nullable relations.** `$booking->resource->user` and `$booking->project->name`: a `belongsTo` can be null as far as PHP knows. Fix: nullsafe `?->` where "nothing" is a valid answer, and `findOrFail()` where it isn't.
+- **A nullable library return.** `Carbon::createFromFormat()` is typed `?Carbon`, so the scalar now throws a clear error instead of calling `->utc()` on null.
+- **Faker's `words(n, true)`** is typed `array|string`. Fix: `assert(is_string(...))`, keeping *exactly the same Faker calls in the same order*. Changing the calls would shift the seeded random sequence and silently change all 60,973 bookings, breaking the saved EXPLAIN outputs. Verified after the change: still 60,973, and bookings 6023/6024 are unchanged.
+
+**Interview question.** *"What does a high PHPStan level buy you in a Laravel app?"*
+It forces you to say what can be null and what's untyped. Here it found every place where query results (`pluck`) and relations were used as if they were guaranteed, which is where runtime "on null" errors come from.

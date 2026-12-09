@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use App\Models\Booking;
+use App\Models\Project;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,12 +30,13 @@ final class BookingConfirmed extends Notification implements ShouldQueue
 
     public function toMail(User $notifiable): MailMessage
     {
-        $booking = $this->booking->loadMissing('project', 'resource');
+        $booking = $this->booking;
+        $project = Project::query()->findOrFail($booking->project_id);
 
         return (new MailMessage)
-            ->subject("You're booked: {$booking->project->name}, {$booking->starts_at->format('D j M Y')}")
+            ->subject("You're booked: {$project->name}, {$booking->starts_at->format('D j M Y')}")
             ->greeting("Hi {$notifiable->name},")
-            ->line("You've been booked for **{$booking->project->name}**.")
+            ->line("You've been booked for **{$project->name}**.")
             ->line('From: ' . $booking->starts_at->format('D j M Y, H:i') . ' UTC')
             ->line('Until: ' . $booking->ends_at->format('D j M Y, H:i') . ' UTC')
             ->line('All times are UTC.');

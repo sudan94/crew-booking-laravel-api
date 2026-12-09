@@ -48,15 +48,15 @@ class DatabaseSeeder extends Seeder
         Resource::factory()->count(self::EQUIPMENT_COUNT)->create(['type' => ResourceType::EQUIPMENT]);
         Resource::factory()->count(self::ROOM_COUNT)->room()->create();
 
-        $projectIds = Project::factory()
+        $projectIds = array_values(Project::factory()
             ->count(self::PROJECT_COUNT)
             ->create(['created_by' => $planner->id])
-            ->pluck('id')
-            ->all();
+            ->map(static fn (Project $project): int => $project->id)
+            ->all());
 
         $total = 0;
-        foreach (Resource::query()->pluck('id') as $resourceId) {
-            $total += $this->seedTimeline($resourceId, $projectIds, $planner->id);
+        foreach (Resource::query()->get(['id']) as $resource) {
+            $total += $this->seedTimeline($resource->id, $projectIds, $planner->id);
         }
 
         $this->command->info("Seeded {$total} bookings.");

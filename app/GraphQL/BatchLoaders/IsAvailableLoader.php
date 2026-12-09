@@ -45,13 +45,16 @@ final class IsAvailableLoader
             return; // Already queried: the other 49 Deferreds land here.
         }
 
-        $busyIds = Booking::query()
+        $this->busy = [];
+
+        $clashes = Booking::query()
             ->whereIn('resource_id', array_keys($this->requested))
             ->overlapping($this->from, $this->to)
             ->distinct()
-            ->pluck('resource_id')
-            ->all();
+            ->get(['resource_id']);
 
-        $this->busy = array_fill_keys($busyIds, true);
+        foreach ($clashes as $clash) {
+            $this->busy[$clash->resource_id] = true;
+        }
     }
 }

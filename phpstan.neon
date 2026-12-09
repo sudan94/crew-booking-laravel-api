@@ -7,5 +7,5 @@ parameters:
         - database/
         - routes/
 
-    # Starting level for Phase 0. Phase 5 raises this to a strict level.
-    level: 5
+    # Strictest level PHPStan 2 has. Raised from 5 in Phase 5.
+    level: 10

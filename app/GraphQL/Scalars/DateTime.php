@@ -23,6 +23,12 @@ final class DateTime extends DateScalar
 
     protected function parse(string $value): Carbon
     {
-        return Carbon::createFromFormat(Carbon::ATOM, $value)->utc();
+        $carbon = Carbon::createFromFormat(Carbon::ATOM, $value);
+
+        if ($carbon === null) {
+            throw new \InvalidArgumentException("Not an ISO 8601 date-time: {$value}");
+        }
+
+        return $carbon->utc();
     }
 }

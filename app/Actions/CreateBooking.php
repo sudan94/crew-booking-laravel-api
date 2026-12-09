@@ -46,12 +46,13 @@ final class CreateBooking
 
             // 2. Check for overlaps. Safe now: nobody else can insert for this resource
             //    until we're done.
-            $conflictingIds = Booking::query()
+            $conflictingIds = array_values(Booking::query()
                 ->where('resource_id', $resourceId)
                 ->overlapping($startsAt, $endsAt)
                 ->orderBy('id')
-                ->pluck('id')
-                ->all();
+                ->get(['id'])
+                ->map(static fn (Booking $clash): int => $clash->id)
+                ->all());
 
             if ($conflictingIds !== []) {
                 throw new BookingConflict($conflictingIds);
@@ -71,7 +72,7 @@ final class CreateBooking
         // 4. After the commit, never inside the transaction: a rolled-back booking
         //    must not send an email. Only person resources have someone to tell.
         if ($booking->status === BookingStatus::CONFIRMED) {
-            $booking->resource->user?->notify(new BookingConfirmed($booking));
+            $booking->resource?->user?->notify(new BookingConfirmed($booking));
         }
 
         return $booking;

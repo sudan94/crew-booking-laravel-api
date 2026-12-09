@@ -19,9 +19,12 @@ class ResourceFactory extends Factory
      */
     public function definition(): array
     {
+        $words = fake()->words(2, true); // typed array|string; a string when asText is true
+        assert(is_string($words));
+
         return [
             'type' => ResourceType::EQUIPMENT,
-            'name' => ucfirst(fake()->words(2, true)),
+            'name' => ucfirst($words),
             'user_id' => null,
         ];
     }

@@ -19,9 +19,11 @@ class ProjectFactory extends Factory
     public function definition(): array
     {
         $startsOn = fake()->dateTimeBetween('-1 year', '+6 months');
+        $words = fake()->words(3, true); // typed array|string; a string when asText is true
+        assert(is_string($words));
 
         return [
-            'name' => ucfirst(fake()->words(3, true)),
+            'name' => ucfirst($words),
             'starts_on' => $startsOn,
             'ends_on' => (clone $startsOn)->modify('+' . fake()->numberBetween(7, 120) . ' days'),
             'created_by' => User::factory()->planner(),
