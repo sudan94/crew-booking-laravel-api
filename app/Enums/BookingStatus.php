@@ -6,7 +6,7 @@ namespace App\Enums;
 
 enum BookingStatus: string
 {
-    case Tentative = 'tentative';
-    case Confirmed = 'confirmed';
-    case Cancelled = 'cancelled';
+    case TENTATIVE = 'tentative';
+    case CONFIRMED = 'confirmed';
+    case CANCELLED = 'cancelled';
 }

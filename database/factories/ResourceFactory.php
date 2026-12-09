@@ -20,7 +20,7 @@ class ResourceFactory extends Factory
     public function definition(): array
     {
         return [
-            'type' => ResourceType::Equipment,
+            'type' => ResourceType::EQUIPMENT,
             'name' => ucfirst(fake()->words(2, true)),
             'user_id' => null,
         ];
@@ -29,7 +29,7 @@ class ResourceFactory extends Factory
     public function person(?User $user = null): static
     {
         return $this->state(fn (array $attributes) => [
-            'type' => ResourceType::Person,
+            'type' => ResourceType::PERSON,
             'user_id' => $user->id ?? User::factory(),
         ]);
     }
@@ -37,7 +37,7 @@ class ResourceFactory extends Factory
     public function room(): static
     {
         return $this->state(fn (array $attributes) => [
-            'type' => ResourceType::Room,
+            'type' => ResourceType::ROOM,
             'name' => 'Studio ' . fake()->unique()->bothify('?##'),
         ]);
     }

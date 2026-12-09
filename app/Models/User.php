@@ -71,6 +71,6 @@ class User extends Authenticatable
 
     public function isPlanner(): bool
     {
-        return $this->role === UserRole::Planner;
+        return $this->role === UserRole::PLANNER;
     }
 }

@@ -30,7 +30,7 @@ class BookingFactory extends Factory
             'resource_id' => Resource::factory(),
             'starts_at' => $startsAt,
             'ends_at' => $startsAt->addHours(fake()->numberBetween(1, 8)),
-            'status' => BookingStatus::Confirmed,
+            'status' => BookingStatus::CONFIRMED,
             'created_by' => User::factory()->planner(),
         ];
     }
@@ -48,11 +48,11 @@ class BookingFactory extends Factory
 
     public function tentative(): static
     {
-        return $this->state(fn (array $attributes) => ['status' => BookingStatus::Tentative]);
+        return $this->state(fn (array $attributes) => ['status' => BookingStatus::TENTATIVE]);
     }
 
     public function cancelled(): static
     {
-        return $this->state(fn (array $attributes) => ['status' => BookingStatus::Cancelled]);
+        return $this->state(fn (array $attributes) => ['status' => BookingStatus::CANCELLED]);
     }
 }

@@ -49,7 +49,7 @@ class Booking extends Model
     public function scopeOverlapping(Builder $query, CarbonInterface $start, CarbonInterface $end): Builder
     {
         return $query
-            ->where('status', '!=', BookingStatus::Cancelled)
+            ->where('status', '!=', BookingStatus::CANCELLED)
             ->where('starts_at', '<', $end)
             ->where('ends_at', '>', $start);
     }

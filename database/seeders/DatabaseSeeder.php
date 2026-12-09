@@ -45,7 +45,7 @@ class DatabaseSeeder extends Seeder
         foreach ($crew as $user) {
             Resource::factory()->person($user)->create(['name' => $user->name]);
         }
-        Resource::factory()->count(self::EQUIPMENT_COUNT)->create(['type' => ResourceType::Equipment]);
+        Resource::factory()->count(self::EQUIPMENT_COUNT)->create(['type' => ResourceType::EQUIPMENT]);
         Resource::factory()->count(self::ROOM_COUNT)->room()->create();
 
         $projectIds = Project::factory()
@@ -90,11 +90,11 @@ class DatabaseSeeder extends Seeder
         while ($cursor < $end) {
             $startsAt = $cursor;
             $endsAt = $startsAt->addHours(mt_rand(2, 10));
-            $status = mt_rand(1, 100) <= 20 ? BookingStatus::Tentative : BookingStatus::Confirmed;
+            $status = mt_rand(1, 100) <= 20 ? BookingStatus::TENTATIVE : BookingStatus::CONFIRMED;
             $rows[] = $row($startsAt, $endsAt, $status);
 
             if (mt_rand(1, 100) <= 5) {
-                $rows[] = $row($startsAt->addHour(), $endsAt->addHour(), BookingStatus::Cancelled);
+                $rows[] = $row($startsAt->addHour(), $endsAt->addHour(), BookingStatus::CANCELLED);
             }
 
             // Back-to-back about a third of the time, otherwise a gap of up to three days.

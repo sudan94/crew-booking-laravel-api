@@ -6,6 +6,6 @@ namespace App\Enums;
 
 enum UserRole: string
 {
-    case Planner = 'planner';
-    case Crew = 'crew';
+    case PLANNER = 'planner';
+    case CREW = 'crew';
 }

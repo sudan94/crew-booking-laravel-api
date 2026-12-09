@@ -1,41 +1,79 @@
-"A datetime string with format `Y-m-d H:i:s`, e.g. `2018-05-23 13:43:32`."
-scalar DateTime @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\DateTime")
+"ISO 8601 date-time. Input may use any offset and is converted to UTC. Output is always UTC, e.g. `2026-06-14T16:00:00Z`."
+scalar DateTime @scalar(class: "App\\GraphQL\\Scalars\\DateTime")
 
-"Indicates what fields are available at the top level of a query operation."
+"A date string with format `Y-m-d`, e.g. `2026-06-14`."
+scalar Date @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\Date")
+
+# Enums BookingStatus, ResourceType and UserRole are registered from the PHP
+# enums in App\Providers\AppServiceProvider, so they are not declared here.
+
 type Query {
-    "Find a single user by an identifying attribute."
-    user(
-      "Search by primary key."
-      id: ID @eq @rules(apply: ["prohibits:email", "required_without:email"])
+    "The logged-in user."
+    me: User @auth
 
-      "Search by email address."
-      email: String @eq @rules(apply: ["prohibits:id", "required_without:id", "email"])
-    ): User @find
+    "All projects, newest first."
+    projects: [Project!]!
+        @paginate(type: CONNECTION, defaultCount: 20, maxCount: 100)
+        @orderBy(column: "starts_on", direction: DESC)
 
-    "List multiple users."
-    users(
-      "Filters by name. Accepts SQL LIKE wildcards `%` and `_`."
-      name: String @where(operator: "like")
-    ): [User!]! @paginate(defaultCount: 10)
+    "All resources, optionally filtered by type."
+    resources(type: ResourceType @eq): [Resource!]!
+        @paginate(type: CONNECTION, defaultCount: 50, maxCount: 100)
+        @orderBy(column: "id")
+
+    "A single resource."
+    resource(id: ID! @eq): Resource @find
+
+    "Live (not cancelled) bookings of one resource that overlap the half-open range [from, to)."
+    bookings(
+        resourceId: ID!
+        from: DateTime!
+        to: DateTime! @rules(apply: ["after:from"])
+    ): [Booking!]!
+        @paginate(
+            type: CONNECTION
+            defaultCount: 50
+            maxCount: 200
+            builder: "App\\GraphQL\\Queries\\BookingsInRange"
+        )
 }
 
-"Account of a person who uses this application."
 type User {
-    "Unique primary key."
     id: ID!
-
-    "Non-unique name."
     name: String!
-
-    "Unique email address."
     email: String!
+    role: UserRole!
+    "The person resource for this user, if they are crew."
+    resource: Resource @hasOne
+}
 
-    "When the email was verified."
-    email_verified_at: DateTime
+type Resource {
+    id: ID!
+    type: ResourceType!
+    name: String!
+    "The user behind a person resource."
+    user: User @belongsTo
+    "True when no live booking overlaps the half-open range [from, to)."
+    isAvailable(from: DateTime!, to: DateTime! @rules(apply: ["after:from"])): Boolean!
+        @field(resolver: "App\\GraphQL\\Resolvers\\ResourceIsAvailable")
+}
 
-    "When the account was created."
-    created_at: DateTime!
+type Project {
+    id: ID!
+    name: String!
+    startsOn: Date! @rename(attribute: "starts_on")
+    endsOn: Date! @rename(attribute: "ends_on")
+    creator: User! @belongsTo
+    bookings: [Booking!]! @hasMany(type: CONNECTION, defaultCount: 50, maxCount: 200)
+}
 
-    "When the account was last updated."
-    updated_at: DateTime!
+type Booking {
+    id: ID!
+    startsAt: DateTime! @rename(attribute: "starts_at")
+    endsAt: DateTime! @rename(attribute: "ends_at")
+    status: BookingStatus!
+    project: Project! @belongsTo
+    resource: Resource! @belongsTo
+    creator: User! @belongsTo
+    createdAt: DateTime! @rename(attribute: "created_at")
 }
