@@ -7,7 +7,8 @@ scalar Date @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\Date")
 # Enums BookingStatus, ResourceType and UserRole are registered from the PHP
 # enums in App\Providers\AppServiceProvider, so they are not declared here.
 
-type Query {
+"Every query needs a valid Sanctum token: `Authorization: Bearer <token>`."
+type Query @guard {
     "The logged-in user."
     me: User @auth
 
@@ -38,7 +39,22 @@ type Query {
         )
 }
 
+"The only field that works without a token."
 type Mutation {
+    "Log in with email and password. Returns a token for the `Authorization: Bearer` header."
+    login(
+        email: String! @rules(apply: ["email"])
+        password: String!
+    ): AuthPayload! @field(resolver: "App\\GraphQL\\Mutations\\Login")
+}
+
+# Everything in this extension needs a valid token. A directive on a type
+# extension applies only to its own fields, so login above stays open.
+# (Type extensions can't carry a description string, hence the comment.)
+extend type Mutation @guard {
+    "Revoke the token used for this request."
+    logout: Boolean! @field(resolver: "App\\GraphQL\\Mutations\\Logout")
+
     """
     Book a resource for a project over the half-open range [startsAt, endsAt).
     Fails with extensions.code = "BOOKING_CONFLICT" when a live booking overlaps.
@@ -54,6 +70,12 @@ type Mutation {
     "Cancel a booking. Its slot becomes free. Cancelling twice is harmless."
     cancelBooking(id: ID! @rules(apply: ["exists:bookings,id"])): Booking!
         @field(resolver: "App\\GraphQL\\Mutations\\CancelBooking")
+}
+
+type AuthPayload {
+    "Send as `Authorization: Bearer <token>`. Shown once; only a hash is stored."
+    token: String!
+    user: User!
 }
 
 type User {

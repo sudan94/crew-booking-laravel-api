@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 use App\Models\Booking;
 use App\Models\Resource;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+
+beforeEach(function () {
+    Sanctum::actingAs(User::factory()->planner()->create());
+});
 
 /*
  * N+1 in a computed field. Lighthouse batches relationship directives

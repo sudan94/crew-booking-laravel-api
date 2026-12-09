@@ -88,3 +88,22 @@ Run the demonstration again with: `RACE_DEMO=1 php artisan test --testsuite=Conc
 
 **Interview question.** *"How do you test a race condition?"*
 Not with normal transactional tests: one connection can't race with itself. Use real concurrency (separate processes or connections), synchronise their start, commit the test data so they can see it, assert the invariant (exactly one booking), and show that the test fails without the fix.
+
+---
+
+## Phase 4: Validation ran before authentication (found and fixed)
+
+**What happened.** After putting `@guard` on `Query` and on `extend type Mutation`, a test sent `createBooking` *without a token* and expected "Unauthenticated." It got "Validation failed for the field [createBooking]." instead. So the `@rules` validation ran before the auth check. The `exists:projects,id`, `exists:resources,id` and `exists:bookings,id` rules meant that anyone, without logging in, could probe which IDs exist.
+
+**Why (read in the Lighthouse 6.77 source).** `@rules` validation (`ValidateDirective`) is registered as an *argument-set transformer*. `FieldValue::finishResolver()` runs every transformer first, then the resolver wrappers, and `@guard` is a resolver wrapper. So for every field, validation always beats `@guard`, whatever order the directives are written in.
+
+**First attempt (wrong).** A global field middleware, first in `lighthouse.field_middleware`, that wrapped the resolver. That didn't help: it was still a wrapper, so it still ran after the transformers.
+
+**Fix.** `App\GraphQL\Directives\AuthenticateFirstDirective`, first in `lighthouse.field_middleware`, registers an *argument-set transformer* on every field that carries `@guard` (type-level `@guard` is copied onto each field). It's added first, so it runs before validation and throws `AuthenticationException` when no guard has a user. `@guard` still runs afterwards and sets the user on the context.
+
+**Test that would have caught it.** `AuthTest`: "rejects every query and protected mutation without a token", one dataset row per query and mutation.
+
+**Also found.** The Phase 2 test "returns null for a guest" kept passing after `@guard` went in, because an unauthenticated response *also* has `data.me = null`. A test that passes either way proves nothing; removed (guests are covered in `AuthTest`).
+
+**Interview question.** *"In your GraphQL API, what runs first: input validation or authentication? Does it matter?"*
+In Lighthouse, validation runs first by default, because `@rules` is an argument transformer and `@guard` wraps the resolver. It matters when validation touches the database (`exists:`): an anonymous caller learns which IDs exist. I added a transformer that authenticates before validation, with a test for every guarded field.

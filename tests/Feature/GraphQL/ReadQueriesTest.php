@@ -6,6 +6,12 @@ use App\Models\Booking;
 use App\Models\Project;
 use App\Models\Resource;
 use App\Models\User;
+use Laravel\Sanctum\Sanctum;
+
+// Every query is behind @guard now (guests are covered in AuthTest).
+beforeEach(function () {
+    Sanctum::actingAs(User::factory()->planner()->create());
+});
 
 describe('me', function () {
     it('returns the logged-in user with their person resource', function () {
@@ -18,10 +24,6 @@ describe('me', function () {
             ->assertJsonPath('data.me.role', 'CREW')
             ->assertJsonPath('data.me.resource.id', (string) $resource->id)
             ->assertJsonPath('data.me.resource.type', 'PERSON');
-    });
-
-    it('returns null for a guest', function () {
-        $this->graphQL('{ me { id } }')->assertJsonPath('data.me', null);
     });
 });
 

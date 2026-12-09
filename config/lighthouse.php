@@ -60,7 +60,7 @@ return [
     |
     */
 
-    'guards' => null,
+    'guards' => ['sanctum'],
 
     /*
     |--------------------------------------------------------------------------
@@ -310,6 +310,9 @@ return [
     */
 
     'field_middleware' => [
+        // First on purpose: reject missing tokens before @rules validation can
+        // leak which IDs exist. See the class docblock.
+        App\GraphQL\Directives\AuthenticateFirstDirective::class,
         Nuwave\Lighthouse\Schema\Directives\TrimDirective::class,
         Nuwave\Lighthouse\Schema\Directives\ConvertEmptyStringsToNullDirective::class,
         Nuwave\Lighthouse\Schema\Directives\SanitizeDirective::class,
