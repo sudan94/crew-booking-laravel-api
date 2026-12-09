@@ -9,6 +9,7 @@ use App\Exceptions\BookingConflict;
 use App\Models\Booking;
 use App\Models\Resource;
 use App\Models\User;
+use App\Notifications\BookingConfirmed;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -34,7 +35,7 @@ final class CreateBooking
         CarbonInterface $endsAt,
         BookingStatus $status,
     ): Booking {
-        return DB::transaction(function () use ($creator, $projectId, $resourceId, $startsAt, $endsAt, $status): Booking {
+        $booking = DB::transaction(function () use ($creator, $projectId, $resourceId, $startsAt, $endsAt, $status): Booking {
             // 1. Lock the resource row: SELECT ... FOR UPDATE. A second request for the
             //    same resource waits here until this transaction commits or rolls back.
             //    We lock the resource, not the bookings: when the slot is free there are
@@ -66,5 +67,13 @@ final class CreateBooking
                 'created_by' => $creator->id,
             ]);
         });
+
+        // 4. After the commit, never inside the transaction: a rolled-back booking
+        //    must not send an email. Only person resources have someone to tell.
+        if ($booking->status === BookingStatus::CONFIRMED) {
+            $booking->resource->user?->notify(new BookingConfirmed($booking));
+        }
+
+        return $booking;
     }
 }
