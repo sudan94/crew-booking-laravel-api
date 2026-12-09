@@ -38,6 +38,20 @@ type Query {
         )
 }
 
+type Mutation {
+    """
+    Book a resource for a project over the half-open range [startsAt, endsAt).
+    Fails with extensions.code = "BOOKING_CONFLICT" when a live booking overlaps.
+    """
+    createBooking(
+        projectId: ID! @rules(apply: ["exists:projects,id"])
+        resourceId: ID! @rules(apply: ["exists:resources,id"])
+        startsAt: DateTime!
+        endsAt: DateTime! @rules(apply: ["after:startsAt"])
+        status: BookingStatus = TENTATIVE
+    ): Booking! @field(resolver: "App\\GraphQL\\Mutations\\CreateBooking")
+}
+
 type User {
     id: ID!
     name: String!
