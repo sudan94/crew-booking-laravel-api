@@ -220,8 +220,13 @@ return [
     */
 
     'security' => [
-        'max_query_complexity' => GraphQL\Validator\Rules\QueryComplexity::DISABLED,
-        'max_query_depth' => GraphQL\Validator\Rules\QueryDepth::DISABLED,
+        // Measured 2026-12-09 (see docs/LEARNING.md, Phase 5). Heaviest real query:
+        // planner dashboard, 20 projects x 50 bookings = 9,101. Fan-out abuse
+        // projects(100) > bookings(200) > project > bookings(200) = 12,080,301.
+        'max_query_complexity' => (int) env('LIGHTHOUSE_MAX_QUERY_COMPLEXITY', 20_000),
+        // Deepest real query: 6. GraphiQL's introspection query: 11 (needs to pass,
+        // or the docs panel breaks). Cyclic abuse me > resource > user > ... x10: 20.
+        'max_query_depth' => (int) env('LIGHTHOUSE_MAX_QUERY_DEPTH', 15),
         'disable_introspection' => (bool) env('LIGHTHOUSE_SECURITY_DISABLE_INTROSPECTION', false)
             ? GraphQL\Validator\Rules\DisableIntrospection::ENABLED
             : GraphQL\Validator\Rules\DisableIntrospection::DISABLED,

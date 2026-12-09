@@ -115,6 +115,9 @@ type Project {
     bookings: [Booking!]!
         @hasMany(type: CONNECTION, defaultCount: 50, maxCount: 200)
         @canModel(ability: "viewAny", model: "App\\Models\\Booking")
+        # @hasMany has no complexity resolver of its own (unlike @paginate), so without this
+        # projects(first: 100) { bookings(first: 200) } counted as if each project had 1 booking.
+        @complexity(resolver: "Nuwave\\Lighthouse\\Schema\\Directives\\ComplexityDirective@defaultComplexityResolver")
 }
 
 type Booking {

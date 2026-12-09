@@ -133,3 +133,33 @@ The schema calls them with Lighthouse 6's split directives (`@can` is deprecated
 
 **Interview question.** *"How do you do authorization in a GraphQL API, and what's different from REST?"*
 Policies hold the rules; directives (`@canModel`, `@canFind`) attach them to fields. The difference: in REST you secure endpoints, but in GraphQL a type can be reached through many paths. Here, `Booking` was reachable through `bookings(resourceId)` *and* `Project.bookings`, so both needed a check. Every path to sensitive data has to be authorized, and tested from the forbidden side.
+
+---
+
+## Phase 5: Query depth and complexity limits
+
+**What we did.** Set `max_query_depth = 15` and `max_query_complexity = 20,000` in `config/lighthouse.php` (env-overridable), from measurements rather than guesses. `tests/Feature/GraphQL/QueryLimitsTest.php` sends two abusive queries and checks they're rejected *before touching the database* (the query log is empty), plus three real queries that must still pass, including GraphiQL's introspection query.
+
+**Measured (2026-12-09, graphql-php `QueryComplexity`/`QueryDepth` against the real schema):**
+
+| Query | Depth | Complexity |
+|---|---|---|
+| `me` | ≤1 | 7 |
+| `resources(first: 50)` with `isAvailable` | 2 | 301 |
+| `bookings(first: 200)` (max page) | 3 | 2,001 |
+| Planner dashboard: 20 projects × 50 bookings | 6 | 9,101 |
+| GraphiQL introspection | 11 | 0 (`__schema` isn't counted) |
+| Abuse: fan-out `projects(100) › bookings(200) › project › bookings(200)` | 9 | 12,080,301 |
+| Abuse: `me › resource › user › …` ×10 | 20 | 22 |
+
+**Why both limits.** The deep cycle is cheap by complexity (22) and only depth catches it. The fan-out is shallow (depth 9) and only complexity catches it.
+
+**How complexity works.** Each field costs 1. `@paginate` multiplies its children by `first` (`1 + children × first`), so cost tracks how many rows could come back.
+
+**Mistakes and findings along the way:**
+1. **Measuring with the limit set to 1 undercounts.** graphql-php skips a field's complexity function when its children are already over the limit (`QueryComplexity::nodeComplexity`, "over the limit already"), so the `× first` multiplier never ran and every list looked cheap. Correct way: limit `PHP_INT_MAX`, then read `getQueryComplexity()`. The same shortcut is why the "got N" in a real rejection message is only a lower bound.
+2. **`@hasMany` has no complexity resolver**, even with `type: CONNECTION`. Only `@paginate` has one. So `Project.bookings(first: 200)` counted as 1 booking per project, and the fan-out attack was underpriced. Fixed with `@complexity(resolver: "…ComplexityDirective@defaultComplexityResolver")` on that field. The dashboard went from 281 to an honest 9,101.
+3. Proved the tests bite: with `LIGHTHOUSE_MAX_QUERY_DEPTH=0 LIGHTHOUSE_MAX_QUERY_COMPLEXITY=0`, exactly the two abuse tests fail.
+
+**Interview question.** *"How do you protect a GraphQL API from expensive queries?"*
+Two validation rules that run before execution: a depth limit (stops deep recursion through cycles like user › resource › user) and a complexity limit (stops fan-out, where list sizes multiply). Choose the numbers by measuring your real heaviest queries and introspection, and check that every paginated relation is actually priced. In Lighthouse, `@hasMany` wasn't until we added `@complexity`.
