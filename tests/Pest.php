@@ -11,9 +11,11 @@
 |
 */
 
+// Unit tests here still hit real MySQL: the overlap query and CHECK
+// constraints are database behaviour, so they can't be tested without it.
 pest()->extend(Tests\TestCase::class)
- // ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
-    ->in('Feature');
+    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+    ->in('Feature', 'Unit');
 
 /*
 |--------------------------------------------------------------------------
