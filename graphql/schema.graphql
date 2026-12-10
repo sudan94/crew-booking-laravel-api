@@ -88,7 +88,9 @@ type AuthPayload {
 type User {
     id: ID!
     name: String!
-    email: String!
+    "Only visible to planners and to the user themself; null for everyone else."
+    email: String
+        @canRoot(ability: "viewEmail", action: RETURN_VALUE, returnValue: null)
     role: UserRole!
     "The person resource for this user, if they are crew."
     resource: Resource @hasOne

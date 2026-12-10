@@ -178,3 +178,18 @@ Two validation rules that run before execution: a depth limit (stops deep recurs
 
 **Interview question.** *"What does a high PHPStan level buy you in a Laravel app?"*
 It forces you to say what can be null and what's untyped. Here it found every place where query results (`pluck`) and relations were used as if they were guaranteed, which is where runtime "on null" errors come from.
+
+---
+
+## Phase 5½: Hiding other users' emails (field-level authorization)
+
+**What we did.** Crew could read any user's email through `resource { user { email } }` and `project { creator { email } }`. The type-level policies (`@canModel`, `@canFind`) guard whole queries, not single fields, so `User.email` was open to anyone with a token. Fixed with a field policy:
+- `UserPolicy::viewEmail(viewer, target)`: planner, or yourself.
+- `email: String @canRoot(ability: "viewEmail", action: RETURN_VALUE, returnValue: null)`. `@canRoot` checks the policy against the *parent object*, here the User whose email is being read.
+
+**Why null instead of an error.** With the default action (an exception), one hidden email would put an error in the response for a whole list of projects. `RETURN_VALUE` returns null for that field and leaves the rest of the data intact. The cost: `email` had to change from `String!` to `String`, a breaking schema change (harmless here, as there are no clients yet).
+
+**The catch: login.** A login request carries no token, so Lighthouse's context has no user, and the policy hid the user's *own* email in the login response. Fix: `$context->setUser($result['user'])` in the `Login` resolver. Proved it's needed: with that line commented out, the login test fails (`null` instead of the email).
+
+**Interview question.** *"How do you authorize a single field in GraphQL, not just a query?"*
+Put the check on the field and run it against the parent object (in Lighthouse, `@canRoot` plus a policy method). Decide whether a denial should be an error or a null: null keeps list queries usable, but the field must then be nullable in the schema.
