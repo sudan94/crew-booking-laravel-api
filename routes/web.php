@@ -2,6 +2,5 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// Landing page for the live demo: what this is and a link to GraphiQL.
+Route::view('/', 'home');
