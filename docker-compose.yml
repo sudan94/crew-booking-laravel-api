@@ -26,5 +26,54 @@ services:
       - "1025:1025" # SMTP
       - "8025:8025" # Web UI
 
+  # The API itself. During development you can skip it and use `php artisan serve`:
+  #   docker compose up -d mysql mailpit
+  app:
+    build: .
+    image: crew-booking-app
+    container_name: crew-booking-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment: &app-env
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: crew_booking
+      DB_USERNAME: crew
+      DB_PASSWORD: secret
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      QUEUE_CONNECTION: database
+      # Migrate, and seed the demo data if the database is empty.
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "8080:8080"
+    healthcheck:
+      # /up is Laravel's built-in health route.
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      # The first start seeds ~60k bookings before the server comes up.
+      start_period: 180s
+
+  # Sends the queued BookingConfirmed emails (they appear in Mailpit).
+  queue:
+    image: crew-booking-app
+    container_name: crew-booking-queue
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "false"
+    command: ["php", "artisan", "queue:work", "--tries=3"]
+    # The FrankenPHP base image ships a health check for its web server, which a worker doesn't run.
+    healthcheck:
+      disable: true
+
 volumes:
   mysql-data:
