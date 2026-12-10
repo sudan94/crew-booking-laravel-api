@@ -21,7 +21,8 @@ RUN composer dump-autoload --optimize --no-dev \
 
 COPY docker/app/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/app/entrypoint.sh /usr/local/bin/app-entrypoint
-RUN chmod +x /usr/local/bin/app-entrypoint
+COPY docker/app/predeploy.sh /usr/local/bin/app-predeploy
+RUN chmod +x /usr/local/bin/app-entrypoint /usr/local/bin/app-predeploy
 
 # Plain HTTP on 8080. TLS is handled in front of us (Railway's edge, or nobody locally).
 ENV SERVER_NAME=":8080" \
